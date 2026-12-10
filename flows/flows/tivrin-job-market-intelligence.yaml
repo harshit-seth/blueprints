@@ -1,0 +1,80 @@
+
+id: tivrin_job_market_intelligence
+namespace: company.team
+
+description: Fetch public jobs, salary benchmarks, and JSON job feeds from Tivrin.
+
+inputs:
+  - id: topic
+    type: STRING
+    defaults: remote
+
+  - id: role
+    type: STRING
+    defaults: software
+
+  - id: city
+    type: STRING
+    defaults: ""
+
+  - id: limit
+    type: INT
+    defaults: 10
+
+  - id: field
+    type: STRING
+    defaults: software
+
+  - id: experience
+    type: STRING
+    defaults: fresher
+
+  - id: currency
+    type: STRING
+    defaults: INR
+
+tasks:
+  - id: fetch_jobs
+    type: io.kestra.plugin.core.http.Request
+    uri: https://tivrin.com/api/widget/jobs?topic={{ inputs.topic }}&role={{ inputs.role }}&city={{ inputs.city }}&limit={{ inputs.limit }}
+
+  - id: fetch_salary_benchmarks
+    type: io.kestra.plugin.core.http.Request
+    uri: https://tivrin.com/api/public/salary-benchmarks?role={{ inputs.role }}&field={{ inputs.field }}&city={{ inputs.city }}&experience={{ inputs.experience }}&currency={{ inputs.currency }}
+
+  - id: fetch_json_feed
+    type: io.kestra.plugin.core.http.Request
+    uri: https://tivrin.com/feeds/rss/{{ inputs.topic }}?format=json&limit={{ inputs.limit }}
+
+  - id: log_results
+    type: io.kestra.plugin.core.log.Log
+    message: |
+      Tivrin API requests completed.
+      Jobs API status: {{ outputs.fetch_jobs.code }}
+      Salary API status: {{ outputs.fetch_salary_benchmarks.code }}
+      JSON Feed status: {{ outputs.fetch_json_feed.code }}
+
+extend:
+  title: Tivrin Job Market Intelligence
+  shortDescription: Fetch public jobs, salary benchmarks and JSON feeds from Tivrin.
+  description: |
+    This blueprint demonstrates how to integrate Tivrin's public APIs
+    with Kestra using HTTP requests.
+
+    It fetches:
+    - Public job listings
+    - Salary benchmarks
+    - Public JSON job feeds
+
+    Configure the inputs to select a job topic, role, city,
+    experience level and currency.
+
+  tags:
+    - API
+    - HTTP
+    - Data
+  subTags:
+    - Jobs
+    - Salary Benchmarks
+  ee: false
+  demo: false
