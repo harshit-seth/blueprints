@@ -1,0 +1,157 @@
+
+id: tivrin-job-market-intelligence
+namespace: company.team
+
+description: Retrieve public job listings, salary benchmarks, and JSON feeds from Tivrin.
+
+triggers:
+  - id: daily
+    type: io.kestra.plugin.core.trigger.Schedule
+    cron: "0 9 * * *"
+
+inputs:
+  - id: topic
+    type: STRING
+    defaults: remote
+  - id: role
+    type: STRING
+    defaults: software
+  - id: city
+    type: STRING
+    defaults: ""
+  - id: limit
+    type: INT
+    defaults: 10
+  - id: field
+    type: STRING
+    defaults: software
+  - id: experience
+    type: STRING
+    defaults: fresher
+  - id: currency
+    type: STRING
+    defaults: INR
+
+tasks:
+  - id: fetch_jobs
+    type: io.kestra.plugin.core.http.Request
+    description: Fetch public job listings from Tivrin.
+    uri: "https://tivrin.com/api/widget/jobs?topic={{ inputs.topic }}&role={{ inputs.role }}&city={{ inputs.city }}&limit={{ inputs.limit }}"
+
+  - id: fetch_salary_benchmarks
+    type: io.kestra.plugin.core.http.Request
+    description: Fetch public salary benchmarks from Tivrin.
+    uri: "https://tivrin.com/api/public/salary-benchmarks?role={{ inputs.role }}&field={{ inputs.field }}&city={{ inputs.city }}&experience={{ inputs.experience }}&currency={{ inputs.currency }}"
+
+  - id: fetch_json_feed
+    type: io.kestra.plugin.core.http.Request
+    description: Fetch the selected topic's public JSON feed.
+    uri: "https://tivrin.com/feeds/rss/{{ inputs.topic }}.json?limit={{ inputs.limit }}"
+
+  - id: check_api_responses
+    type: io.kestra.plugin.core.flow.If
+    description: Check API responses and notify on HTTP errors.
+    condition: "{{ outputs.fetch_jobs.code >= 400 or outputs.fetch_salary_benchmarks.code >= 400 or outputs.fetch_json_feed.code >= 400 }}"
+    then:
+      - id: log_api_failure
+        type: io.kestra.plugin.core.log.Log
+        message: |
+          Tivrin API request failed.
+          Jobs: {{ outputs.fetch_jobs.code }}
+          Salary: {{ outputs.fetch_salary_benchmarks.code }}
+          Feed: {{ outputs.fetch_json_feed.code }}
+
+      - id: notify_api_failure
+        type: io.kestra.plugin.slack.notifications.SlackIncomingWebhook
+        url: "{{ secret('SLACK_WEBHOOK') }}"
+        messageText: |
+          Tivrin workflow encountered an API error.
+          Jobs: {{ outputs.fetch_jobs.code }}
+          Salary: {{ outputs.fetch_salary_benchmarks.code }}
+          Feed: {{ outputs.fetch_json_feed.code }}
+
+    else:
+      - id: log_success
+        type: io.kestra.plugin.core.log.Log
+        message: |
+          Tivrin requests completed successfully.
+          Jobs: {{ outputs.fetch_jobs.code }}
+          Salary: {{ outputs.fetch_salary_benchmarks.code }}
+          Feed: {{ outputs.fetch_json_feed.code }}
+
+extend:
+  title: Tivrin Job Market Intelligence
+  metaTitle: Tivrin Job Market Intelligence | Kestra
+  shortDescription: Collect public job listings, salary benchmarks, and JSON feeds from Tivrin on a schedule.
+  metaDescription: Fetch Tivrin public jobs, salary benchmarks, and JSON feeds automatically using Kestra.
+  description: |
+    This blueprint collects job listings, stated-salary benchmarks, and public JSON feeds from Tivrin. It uses public endpoints and requires no Tivrin API key. Kestra schedules the requests, checks their HTTP status codes, and sends a Slack notification if an API request fails.
+
+    ## How it works
+
+    1. A daily Schedule trigger starts the workflow at 09:00 UTC.
+    2. The fetch_jobs task retrieves public job listings using the topic, role, city, and limit inputs.
+    3. The fetch_salary_benchmarks task retrieves salary benchmarks using the role, field, city, experience, and currency inputs.
+    4. The fetch_json_feed task retrieves the JSON feed for the selected topic.
+    5. The check_api_responses If task checks the HTTP response codes. It logs errors and sends a Slack notification when a request fails. Otherwise, it logs successful completion.
+
+    ## What you get
+
+    - Public job listings from Tivrin.
+    - Stated-salary benchmark responses.
+    - Topic-specific JSON job feeds.
+    - Configurable role, city, experience, and currency.
+    - Conditional failure logging and Slack alerts.
+
+    ## Who it's for
+
+    - Data engineers collecting public job-market information.
+    - Analysts tracking hiring trends and compensation.
+    - Workforce teams monitoring public job feeds.
+
+    ## Why orchestrate this with Kestra
+
+    Kestra provides scheduling, execution history, task-level observability, and conditional failure handling. It makes the workflow easier to monitor and rerun than separate scripts and cron jobs.
+
+    ## Prerequisites
+
+    - A running Kestra instance with internet access.
+    - A Slack incoming webhook for failure notifications.
+    - Tivrin public endpoints do not require API credentials.
+
+    ### Secrets
+
+    - SLACK_WEBHOOK: Slack incoming webhook URL used by the failure notification task.
+
+    ## Quick start
+
+    1. Add the SLACK_WEBHOOK secret to your Kestra namespace.
+    2. Import this YAML flow into Kestra.
+    3. Configure the topic, role, city, limit, field, experience, and currency inputs.
+    4. Run the flow manually and inspect all three HTTP task outputs.
+    5. Confirm Slack notifications work, then enable the daily schedule.
+
+    ## How to extend
+
+    - Store the returned API responses in object storage or a database.
+    - Collect multiple topics or cities using a ForEach task.
+    - Add pagination for larger job collections.
+    - Send successful results to a warehouse or BI workflow.
+    - Configure retries for transient HTTP failures.
+
+    ## Links
+
+    - [Kestra HTTP plugin](https://kestra.io/plugins/core/io.kestra.plugin.core.http.Request)
+    - [Kestra If task](https://kestra.io/plugins/core/io.kestra.plugin.core.flow.If)
+    - [Kestra Slack plugin](https://kestra.io/plugins/plugin-slack)
+    - [Tivrin OpenAPI](https://tivrin.com/openapi.json)
+    - [Tivrin Jobs API](https://tivrin.com/api/widget/jobs)
+    - [Tivrin Salary API](https://tivrin.com/api/public/salary-benchmarks)
+    - [Tivrin JSON feeds](https://tivrin.com/feeds/rss/remote.json)
+
+  tags:
+    - Data
+  subTags:
+    - ELT & Data Landing
+  ee: false
+  demo: false
